@@ -1,0 +1,218 @@
+---
+title: "s2_visualization"
+author: "Shiyang Zhang"
+date: "2024-06-27"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+
+rm(list=ls())
+knitr::opts_chunk$set(echo = TRUE)
+
+library(bruceR)
+library(psych)      # for describing the data
+library(plyr)       # for data manipulation
+library(Rcpp)
+library(ggplot2)    # for data visualization
+library(lme4)       # multilevel modeling
+library(sjPlot)     
+library(sjlabelled)
+library(sjmisc)
+
+set.wd()
+getwd()
+
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{import data}
+s2_occasion <- import("s2_visualization1.xlsx")
+View(s2_occasion)
+
+describe(s2_occasion)
+pairs.panels(s2_occasion[ ,-1])
+
+s2 <- import("s2_visualization2.xlsx")
+
+```
+
+## Plotting intraindividual(wp) fluctuations in positive and negative expressions
+
+```{visulization 1, echo=FALSE}
+
+# figure 1
+colname <- c("Positive Emotions"="#F27781", "Negative Emotions"="#18298C")
+
+p <- ggplot(data = s2_occasion, aes(x = time)) +
+  # first variable
+  geom_line(aes(y=posemo, colour="Positive Emotions")) +
+  geom_point(aes(y=posemo, colour="Positive Emotions")) +
+  # second variable
+  geom_line(aes(y=negemo, color="Negative Emotions")) +
+  geom_point(aes(y=negemo, color="Negative Emotions")) + 
+  # plot layouts
+  scale_x_continuous(breaks=c(0,5,10,15,20,25,30), name="Occasions") +
+  scale_y_continuous(breaks=c(0,1,2,3), name="Verbal Communication of Positive & Negative Emotions") + 
+  scale_color_manual(name="", values = colname) +
+  theme_classic() +
+  theme(axis.title=element_text(size=14),
+        axis.text=element_text(size=14),
+        plot.title=element_text(size=14, hjust=.5),
+        legend.text=element_text(size=14),
+        legend.position=c(0.85,0.9))
+
+ggplot2::ggsave("Figure1_300dpi.png", plot = p, width = 8, height = 6, units = "in", dpi = 300)
+
+```
+
+
+## Plotting results from models predicting positive and negative mood 
+
+```{MLM visulization 2, echo=FALSE}
+
+# Random intercept only model predicting positive and negative mood (not using)
+
+model_pos <- lmer(pos ~ + dposemo + dnegemo + mposemo + mnegemo + 
+                          dafternoon + devening + mafternoon + mevening + 
+                          a3c + female + minority + a6r + somecol + colmore + hlthc + socialconvoy_nc + spanish + 
+                          (1 | cid), data = s2)
+summary(model_pos)
+confint(model_pos)
+
+model_neg <- lmer(neg ~ + dposemo + dnegemo + mposemo + mnegemo + 
+                          dafternoon + devening + mafternoon + mevening + 
+                          a3c + female + minority + a6r + somecol + colmore + hlthc + socialconvoy_nc + spanish + 
+                          (1 | cid), data = s2)
+summary(model_neg)
+confint(model_neg)
+
+
+# Forest plots 
+plot_model(model_pos, 
+           show.values = TRUE, value.offset = .35,
+           title = "",
+           rm.terms = c("mposemo", "mnegemo", "mafternoon", "mevening"),
+           axis.labels = rev(c(
+                           "Positive expression", "Negative expression",
+                           "Afternoon", "Evening",
+                           "Age", "Female", "Racial and ethnic minority", "Married",
+                           "Some college", "College and more", "Health",
+                           "Social network size", "Spanish speaking")))
+
+plot_model(model_neg, 
+           show.values = TRUE, value.offset = .35,
+           title = "",
+           rm.terms = c("mposemo", "mnegemo", "mafternoon", "mevening"),
+           axis.labels = rev(c(
+                           "Positive expression", "Negative expression",
+                           "Afternoon", "Evening",
+                           "Age", "Female", "Racial and ethnic minority", "Married",
+                           "Some college", "College and more", "Health",
+                           "Social network size", "Spanish speaking")))
+
+
+```
+
+
+## Plotting bp and wp associations 
+Source: https://quantdev.ssri.psu.edu/sites/qdev/files/RBootcamp_MLMInteractions_2019_0820_Final2.html
+Note that the plot is not actually using the model output - so it is just an approximation of the exact model (using geom_smooth with state scores embedded within ggplot).
+
+```{MLM visulization 2, echo=FALSE}
+
+library(ggtext)
+
+describe(s2[c("dperson_t","mperson_t")])
+
+# Random intercept random slope model predicting positive emotional expressions
+
+model_epos <- lmer(posemo ~ + dperson_t + mperson_t + dphone_t + mphone_t + 
+                            dafternoon + devening + mafternoon + mevening + 
+                            a3c + female + minority + a6r + somecol + colmore + hlthc + socialconvoy_nc + spanish +
+                            (1 + dperson_t + dphone_t | cid), data = s2)
+summary(model_epos)
+confint(model_epos)
+
+
+# Figure 2
+
+## BP
+
+y_max <- max(s2$posemo, na.rm = TRUE)
+
+p1 <- ggplot(data = s2, aes(x = mperson_t, y = posemo, group = factor(cid))) +
+  geom_point(colour = "gray80") + 
+  geom_smooth(aes(group = 1), method = lm, se = FALSE, fullrange = FALSE,
+              lty = 1, linewidth = 2, color = "turquoise3") +
+  xlab("Average In-person Contact") +
+  ylab("Predicted Communication of Positive Emotions") +
+  theme_classic() +
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text  = element_text(size = 12),
+    legend.position = "none",
+    panel.grid.major.y = element_blank(),   # remove horizontal grid lines
+    panel.grid.minor.y = element_blank(),
+    axis.text.y = element_markdown(size = 12) # allow rich-text labels
+  ) +
+  scale_x_continuous(limits = c(0, 6)) +
+  scale_y_continuous(
+    breaks = seq(0, y_max, by = 1),
+    labels = function(x) {
+      ifelse(x %% 5 == 0,
+             paste0("<span style='font-size:12pt;'>", x, "</span>"),  # larger font
+             paste0("<span style='font-size:8pt;'>", x, "</span>"))  # smaller font
+    }
+  )
+
+p1
+
+ggsave("Figure2a_300dpi.png", plot = p1, width = 7, height = 5, units = "in", dpi = 300)
+
+
+## WP
+
+y_max <- max(s2$posemo, na.rm = TRUE)
+
+p2 <- ggplot(data = s2, aes(x = dperson_t, y = posemo, group = factor(cid))) +
+  geom_smooth(method = lm, se = FALSE, fullrange = FALSE,
+              lty = 1, linewidth = 0.5, color = "gray70") +
+  geom_smooth(aes(group = 1), method = lm, se = FALSE, fullrange = FALSE,
+              lty = 1, linewidth = 2, color = "turquoise3") +
+  xlab("Last 3hrs In-person Contact") +
+  ylab("Predicted Communication of Positive Emotions") +
+  theme_classic() +
+  theme(
+    axis.title   = element_text(size = 14),
+    axis.text.x  = element_text(size = 12),          # x-axis tick font size
+    axis.text.y  = element_markdown(size = 12),      # y-axis: allow rich text
+    legend.position = "none",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor.y = element_blank()
+  ) +
+  scale_x_continuous(
+    breaks = c(-5, 0, 5, 10),
+    labels = c("0", "5", "10", "15")
+  ) +
+  scale_y_continuous(
+    breaks = seq(0, y_max, by = 1),
+    labels = function(x) {
+      ifelse(x %% 5 == 0,
+             paste0("<span style='font-size:12pt;'>", x, "</span>"),
+             paste0("<span style='font-size:8pt;'>", x, "</span>"))
+    }
+  )
+
+p2 
+
+ggsave("Figure2b_300dpi.png", plot = p2, width = 7, height = 5, units = "in", dpi = 300)
+
+```
+
+
